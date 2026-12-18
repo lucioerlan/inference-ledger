@@ -44,6 +44,23 @@ These are expected values for an empty demo account. The client asserts receipt 
 
 Inspect [metrics](http://127.0.0.1:19095/metrics) and use `docker compose down` to stop the services. The volume keeps the journal. Keep the matching credentials under `.local` out of version control.
 
+## Which model changed the bill?
+
+An operator looking at the day after the fourth receipt sees a balanced invoice. Finance may still have an export taken at the third receipt. Use a reader key to recover the earlier view.
+
+```http
+GET /v1/days/2026-01-01/attribution?version=3
+```
+
+The demo above writes yesterday's date. Substitute that UTC day in the request.
+
+| Saved view | Attempts for `remote` | Model charge | Infrastructure | Invoice variance |
+| --- | ---: | ---: | ---: | ---: |
+| Version 3 | 1 | $0.50 | $0.30 | +$0.50 |
+| Version 4 | 2 | $1.00 | $0.30 | $0.00 |
+
+One late attempt explains the entire difference. Replaying the first attempt never consumed a version. Both views use the original recorded prices. [The query](ledger/attribution.sql) aggregates usage by model and checks the sum against the selected journal receipt.
+
 ## HTTP contract
 
 The service listens on port 8080, mapped to loopback port 18085 by Compose. Pass a bearer key with each request. The digest determines the tenant and scope. A payload containing an extra tenant, prompt or response field fails validation.
@@ -54,6 +71,7 @@ The service listens on port 8080, mapped to loopback port 18085 by Compose. Pass
 | `POST /v1/events` with `allocation` | finance | Complete replacement of the day's infrastructure allocation |
 | `POST /v1/events` with `invoice` | finance | Complete daily provider total in USD |
 | `GET /v1/days/{day}` | reader | Current projection for one UTC day |
+| `GET /v1/days/{day}/attribution` | reader | Model charges at an optional day version, up to 50 models per page |
 | `GET /v1/days/{day}/changes?after=0` | reader | Up to 100 state changes in version order |
 | `GET /v1/days/{day}/entries?after=0` | reader | Up to 50 original facts and their receipts |
 
