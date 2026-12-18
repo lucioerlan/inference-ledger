@@ -1,0 +1,30 @@
+groups:
+  - name: inference-ledger
+    rules:
+      - alert: LedgerStoragePressure
+        expr: sum by (namespace) (increase(inference_ledger_db_errors_total[5m])) > 3
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: Confirm pool capacity and lock wait before retrying deliveries
+      - alert: LedgerWriteTailLatency
+        expr: histogram_quantile(0.99, sum by (le, namespace) (rate(inference_ledger_write_seconds_bucket[10m]))) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Metering p99 exceeds one second
+      - alert: LedgerMissingPrice
+        expr: sum by (namespace) (increase(inference_ledger_events_total{result="price_missing"}[10m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Price coverage gap for incoming events
+      - alert: LedgerInvoiceDiscrepancy
+        expr: sum by (namespace) (increase(inference_ledger_changes_total{invoice="drift"}[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Inspect changed days and check for delayed usage
+      - alert: LedgerBudgetCrossing
+        expr: sum by (namespace) (increase(inference_ledger_changes_total{budget="over"}[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A changed daily account is at or above budget

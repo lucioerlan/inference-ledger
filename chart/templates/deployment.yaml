@@ -1,0 +1,86 @@
+{{- $image := .Values.image -}}
+{{- $ref := printf "%s:%s" $image.repository $image.tag -}}
+{{- if $image.digest -}}
+{{- $ref = printf "%s@%s" $image.repository $image.digest -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ledger.name" . }}
+  labels: {{- include "ledger.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {{- include "ledger.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "ledger.labels" . | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          maxSkew: 1
+          labelSelector:
+            matchLabels: {{- include "ledger.labels" . | nindent 14 }}
+      containers:
+        - name: api
+          image: {{ $ref | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9090}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: database-url
+            - name: KEY_FILE
+              value: /keys/keys.json
+            - name: PGSSLROOTCERT
+              value: /keys/ca.crt
+          volumeMounts:
+            - {name: keys, mountPath: /keys, readOnly: true}
+          startupProbe:
+            httpGet: {port: http, path: /live}
+            periodSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            httpGet: {port: http, path: /ready}
+            periodSeconds: 6
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {port: http, path: /live}
+            periodSeconds: 10
+            timeoutSeconds: 4
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: keys
+          secret:
+            secretName: {{ .Values.secretName }}
+            defaultMode: 0440
+            items:
+              - {key: keys.json, path: keys.json}
+              - {key: ca.crt, path: ca.crt}

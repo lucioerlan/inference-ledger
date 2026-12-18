@@ -1,0 +1,8 @@
+[
+  {
+    "properties": {"cluster": "east", "namespace": "search", "controller": "api"},
+    "window": {"start": "2026-01-01T00:00:00Z", "end": "2026-01-02T00:00:00Z"},
+    "currency": "USD",
+    "totalCost": "0.300000000"
+  }
+]

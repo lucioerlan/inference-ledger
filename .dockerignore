@@ -1,0 +1,5 @@
+**
+!requirements.txt
+!ledger
+!ledger/**
+ledger/**/__pycache__/

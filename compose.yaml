@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:17-alpine
+    env_file: .local/database.env
+    environment:
+      POSTGRES_DB: cost
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./migrations:/migrations:ro
+      - ./examples/initialize.sql:/docker-entrypoint-initdb.d/initialize.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "cost"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    env_file: .local/api.env
+    environment:
+      KEY_FILE: /srv/keys.json
+    volumes:
+      - ./.local/keys.json:/srv/keys.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18085:8080"
+      - "127.0.0.1:19095:9090"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready',timeout=4)"]
+      interval: 4s
+      timeout: 6s
+      retries: 15
+volumes:
+  data:

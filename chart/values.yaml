@@ -1,0 +1,26 @@
+image:
+  repository: inference-ledger
+  tag: "0.1.0"
+  digest: ""
+  pullPolicy: IfNotPresent
+secretName: ledger-credentials
+replicas: 2
+resources:
+  requests: {cpu: 250m, memory: 192Mi}
+  limits: {cpu: "1", memory: 384Mi}
+autoscaling:
+  enabled: true
+  minimum: 2
+  maximum: 6
+  targetCPU: 65
+network:
+  clientsNamespace: inference
+  monitoringNamespace: monitoring
+  databaseNamespace: data
+  databaseSelector:
+    app.kubernetes.io/name: postgresql
+  # For a managed database set its private network and restrict to port 5432.
+  databaseCIDR: ""
+  dnsNamespace: kube-system
+  dnsSelector:
+    k8s-app: kube-dns
