@@ -17,6 +17,7 @@ from psycopg_pool import ConnectionPool, PoolTimeout, TooManyRequests
 from pydantic import TypeAdapter, ValidationError
 
 from . import store
+from .attribution import breakdown
 from .domain import Configuration, Fact, Rejected, Tenant
 
 EVENT = TypeAdapter(Fact)
@@ -176,3 +177,26 @@ def entries(request: Request, day: date, after: Annotated[int, Query(ge=0, le=2*
             WHERE tenant=%s AND day=%s AND version>%s ORDER BY version LIMIT 50
         """, (tenant.name, day, after))
         return list(rows)
+
+
+ATTRIBUTION_LATENCY = Histogram("inference_ledger_attribution_seconds",
+                                "Model attribution latency including pool wait")
+MISMATCH = Counter("inference_ledger_journal_mismatches",
+                   "Attribution reads blocked by an inconsistent journal")
+
+
+@app.get("/v1/days/{day}/attribution")
+def attribution(
+    request: Request, response: Response, day: date,
+    version: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    after: Annotated[str | None, Query(pattern=r"^[a-z0-9][a-z0-9._-]{0,62}$")] = None,
+    tenant: Tenant = Depends(reader),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        with ATTRIBUTION_LATENCY.time(), request.app.state.pool.connection() as db:
+            return breakdown(db, tenant, day, version, after)
+    except Rejected as exc:
+        if exc.code == "journal_mismatch":
+            MISMATCH.inc()
+        raise
