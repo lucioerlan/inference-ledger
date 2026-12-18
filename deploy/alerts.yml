@@ -28,3 +28,8 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: A changed daily account is at or above budget
+      - alert: LedgerJournalMismatch
+        expr: sum by (namespace) (increase(inference_ledger_journal_mismatches_total[10m])) > 0
+        labels: {severity: page}
+        annotations:
+          summary: Pause the affected export and verify the journal against its pinned receipt

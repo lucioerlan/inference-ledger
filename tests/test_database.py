@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import psycopg
 from psycopg.rows import dict_row
 
+from ledger.attribution import breakdown
 from ledger.domain import Invoice, Rejected, Tenant, Usage
 from ledger.store import context, record
 
@@ -66,3 +67,38 @@ class ConcurrentIngestion(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM inference.journal")
                              .fetchone()["n"], 0)
         self.assertTrue(self.write(self.usage())[1])
+
+    def test_pinned_attribution_survives_late_usage_and_new_invoice(self):
+        day = datetime.fromisoformat(self.when).date()
+
+        def read(version=None, after=None):
+            with psycopg.connect(URL, row_factory=dict_row) as db:
+                return breakdown(db, self.tenant, day, version, after)
+
+        invoice = Invoice(event_id="bill", kind="invoice", revision=1,
+                          occurred_at=self.when, nano_usd=6_000)
+        self.write(invoice)
+        self.assertEqual(read()["models"], [])
+        self.write(self.usage())
+        saved = read()
+        self.assertEqual(saved["version"], 2)
+        self.assertEqual(saved["models"], [
+            dict(model="remote", attempts="1", input_tokens="3", output_tokens="1",
+                 charge_nano_usd="6000")
+        ])
+        self.write(self.usage("late"))
+        self.write(self.usage("gpu").model_copy(update={"model": "local-gpu"}))
+        self.write(invoice.model_copy(update={"event_id": "bill-r2", "revision": 2,
+                                               "nano_usd": 12_000}))
+        self.assertEqual(read(2), saved)
+        current = read()
+        self.assertEqual(current["provider_nano_usd"], "12000")
+        self.assertEqual(current["variance_nano_usd"], "0")
+        self.assertEqual(current["models"][0]["charge_nano_usd"], "0")
+        self.assertEqual(read(5, "local-gpu")["models"], current["models"][1:])
+        self.assertEqual(read(5, "remote")["models"], [])
+        with self.assertRaisesRegex(Rejected, "snapshot_missing"):
+            read(6)
+        self.tenant = account()
+        with self.assertRaisesRegex(Rejected, "snapshot_missing"):
+            read(2)

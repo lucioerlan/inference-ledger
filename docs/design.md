@@ -66,3 +66,13 @@ Each snapshot stream starts at revision 1 and advances by exactly one. For a cor
 Budget warning begins at 80 percent. Reaching the budget enters the over state. Invoice drift means the absolute variance exceeds the tenant tolerance. A transition persists when either state changes, including recovery after a delayed event. Every day has its own version sequence, so a reader can checkpoint the last consumed version per tenant and day. Poll all open days and deduplicate downstream notifications by those three fields.
 
 The journal stores complete receipts and payloads for audit. The runtime role has no update or delete permission on journal rows. Row security restricts ordinary queries to a transaction-local tenant. A compromised database login can change this session setting. Separate database credentials and isolated deployments are warranted for stronger trust boundaries.
+
+## Reproducible model reports
+
+The [attribution contract](specs/cost-attribution.md) treats a committed day version as a high-water mark. Omit `version` for the first page to read the latest receipt. Reuse its `version` on subsequent calls and pass the previous `next_after` as `after`. A null cursor ends the report. Keep the tenant and UTC day fixed.
+
+The [query](../ledger/attribution.sql) selects a receipt and groups the earlier rows including that receipt in a single snapshot. It uses the charge stored with each usage event. Non-usage facts participate in the version count. Their effect is already reflected in the selected receipt's infrastructure, invoice and variance. Model totals deliberately exclude overhead. A local model with a zero token rate still contributes its attempt and token counts.
+
+The unique journal key, a minimum version of one and an entry count equal to the selected version establish a contiguous prefix. Each usage group must have one recorded charge per attempt. The sum across every model must match the pinned provider estimate before pagination. These checks detect missing rows or mismatched totals. Independent verification of rates and provenance remains a separate audit.
+
+The daily key bounds the scan to one account and one day. Every page recomputes the group totals and validates the entire prefix, even for an empty last page. Large exports belong on a read replica with sufficient capacity. Wait for the selected version to reach the replica before paging.
