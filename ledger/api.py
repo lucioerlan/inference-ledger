@@ -26,6 +26,13 @@ LATENCY = Histogram("inference_ledger_write_seconds", "Pool wait through commit"
 CHANGES = Counter("inference_ledger_changes", "Observed state changes", ["budget", "invoice"])
 MAX_BYTES = 65536
 
+# Publish the zero baseline before a first transition. Otherwise Prometheus
+# observes the first event as the initial sample and increase() can miss it.
+EVENTS.labels("request", "price_missing")
+for budget_state in ("normal", "warning", "over"):
+    for reconciliation in ("pending", "matched", "drift"):
+        CHANGES.labels(budget_state, reconciliation)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

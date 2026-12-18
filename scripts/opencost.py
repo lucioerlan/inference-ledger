@@ -57,9 +57,14 @@ if __name__ == "__main__":
     parser.add_argument("--owner", action="append", required=True, metavar="CLUSTER:NAMESPACE")
     args = parser.parse_args()
     try:
-        print(json.dumps(snapshot(
+        payload = json.dumps(snapshot(
             json.load(sys.stdin, parse_float=Decimal), args.day, args.revision,
             {tuple(x.split(":")) for x in args.owner},
-        )))
+        ), separators=(",", ":"))
+        # Include the newline from print for callers sending stdout verbatim.
+        # Splitting one replacement into multiple revisions would erase costs.
+        if len(payload.encode("utf-8")) + 1 > 65536:
+            raise SystemExit("Allocation exceeds 64 KiB. Regroup the complete export before delivery.")
+        print(payload)
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise SystemExit(f"Rejected allocation export ({type(exc).__name__})") from None

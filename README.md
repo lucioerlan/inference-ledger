@@ -80,6 +80,8 @@ The first write returns 201. A replay returns 200 with the original receipt. Con
 python3 scripts/opencost.py --day 2026-01-01 --revision 1 --owner east:search < examples/allocation.json
 ```
 
+The complete snapshot must fit both limits of 250 workload tuples and 64 KiB. If it exceeds either limit, aggregate the export upstream. Splitting a single day across revisions would replace earlier entries and understate the total.
+
 Use a zero token rate for a model whose entire serving cost is already in the cluster allocation. Keep the cost of an external inference API separate from the resources of its gateway. The [pricing example](examples/initialize.sql) illustrates both policies.
 
 ## Engineering checks
