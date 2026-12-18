@@ -9,8 +9,8 @@ keys = json.loads(Path(".local/tokens.json").read_text())
 day = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
 
 
-def send(role, fact=None):
-    path = "/events" if fact else f"/days/{day}/changes"
+def send(role, fact=None, report="changes"):
+    path = "/events" if fact else f"/days/{day}/{report}"
     body = json.dumps({"occurred_at": day + "T12:00:00Z", **fact}).encode() if fact else None
     headers = {"Authorization": "Bearer " + keys[role], "Content-Type": "application/json"}
     with urllib.request.urlopen(urllib.request.Request(base + path, body, headers), timeout=6) as r:
@@ -31,7 +31,11 @@ send("finance", {"kind": "allocation", "revision": 1, "event_id": "infra-" + day
                             "nano_usd": 300_000_000}]})
 send("finance", {"kind": "invoice", "revision": 1, "event_id": "bill-" + day,
                  "nano_usd": 1_000_000_000})
+before = send("reader", report="attribution?version=3")
 last = send("meter", usage("late"))
 assert last["estimated_total_nano_usd"] == "1300000000"
 assert last["variance_nano_usd"] == "0"
 assert [x["reconciliation"] for x in send("reader")] == ["pending", "drift", "matched"]
+assert before == send("reader", report="attribution?version=3")
+assert before["models"][0]["charge_nano_usd"] == "500000000"
+assert send("reader", report="attribution")["models"][0]["attempts"] == "2"

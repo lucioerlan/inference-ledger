@@ -79,3 +79,10 @@ psql "$RUNTIME_URL" -v ON_ERROR_STOP=1 -v tenant=demo -v day="$BILLING_DAY" -f s
 ```
 
 An empty result indicates an absent day or missing visibility. A false consistency flag warrants freezing downstream financial exports, preserving the source stream and comparing against a restored database. The query checks internal consistency. External invoice accuracy still depends on provider exports and trustworthy producers. Keep source records and apply an explicit retention policy to the journal, backups and downstream copies.
+
+## Investigate an attribution mismatch
+
+1. Record the UTC day, requested version and response code. Keep model names and customer identifiers out of monitoring labels.
+2. A 422 with `version_required` means the exporter lost its snapshot. Start a fresh export or recover the original version before continuing. A 404 means the pinned receipt is unavailable to this reader.
+3. On 503 with `journal_mismatch`, pause exports for the affected day. Check receipt sequence, usage pricing fields and recorded charges with a restricted reader. Compare with the [independent audit](../scripts/audit.sql). Escalate discrepancies to the ledger owner. Never fix an export by dropping an unmatched model.
+4. For `storage_unavailable`, inspect `inference_ledger_attribution_seconds`, pool wait and database plans. Reads share the four-second statement timeout with ingestion. Limit exporter concurrency before changing timeouts.
